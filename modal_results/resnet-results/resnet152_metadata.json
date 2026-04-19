@@ -1,0 +1,35 @@
+{
+  "model_name": "resnet152",
+  "layers": [
+    3,
+    8,
+    36,
+    3
+  ],
+  "total_layer_blocks": 50,
+  "total_parameters": 58164362,
+  "final_test_loss": 1.9273295921325684,
+  "final_test_accuracy": 0.4856,
+  "best_test_accuracy": 0.489,
+  "best_epoch": 18,
+  "train_config": {
+    "model_name": "resnet152",
+    "epochs": 20,
+    "batch_size": 128,
+    "learning_rate": 0.01,
+    "weight_decay": 0.0001,
+    "milestones": [
+      10,
+      15
+    ],
+    "scheduler_gamma": 0.1,
+    "seed": 42,
+    "layer_cfg": [
+      3,
+      8,
+      36,
+      3
+    ],
+    "cifar10_data_root": "/__modal/volumes/vo-lYMQ0o062tDjUGVFJRaLJ2"
+  }
+}

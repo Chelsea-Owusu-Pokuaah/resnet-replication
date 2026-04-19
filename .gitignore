@@ -15,4 +15,4 @@ __pycache__/
 .env
 
 REPORT.md
-*.ptthe-file
+*.pt

@@ -1,0 +1,46 @@
+{
+  "model_name": "plainnet20",
+  "layers": [
+    3,
+    3,
+    3
+  ],
+  "total_layer_blocks": 9,
+  "total_parameters": 273242,
+  "per_epoch_monitor": "test",
+  "checkpoint_best_mode": "last_epoch",
+  "best_monitor_accuracy": 0.903,
+  "best_monitor_top1_error_pct": 9.699999999999998,
+  "best_epoch": 164,
+  "best_val_accuracy": 0.903,
+  "best_val_top1_error_pct": 9.699999999999998,
+  "final_test_loss": 0.41955051040649416,
+  "final_test_accuracy": 0.903,
+  "final_top1_error_pct": 9.699999999999998,
+  "train_config": {
+    "model_name": "plainnet20",
+    "backbone_preset": "cifar10",
+    "num_classes": 10,
+    "epochs": 164,
+    "batch_size": 128,
+    "learning_rate": 0.1,
+    "weight_decay": 0.0001,
+    "milestones": [
+      81,
+      122
+    ],
+    "scheduler_gamma": 0.1,
+    "seed": 42,
+    "layer_cfg": [
+      3,
+      3,
+      3
+    ],
+    "cifar10_data_root": "/__modal/volumes/vo-lYMQ0o062tDjUGVFJRaLJ2",
+    "holdout_val_fraction": 0.0,
+    "per_epoch_monitor": "test",
+    "checkpoint_best_mode": "last_epoch",
+    "sgd_nesterov": true,
+    "monitor_plot_name": "Test (CIFAR-10)"
+  }
+}
