@@ -1,0 +1,8 @@
+# Local training / evaluation (install PyTorch per https://pytorch.org for your CUDA/CPU).
+torch
+torchvision
+numpy
+matplotlib
+
+# Modal CLI and SDK (for scripts that use modal deploy / modal run)
+modal
