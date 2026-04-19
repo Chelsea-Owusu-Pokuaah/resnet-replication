@@ -13,3 +13,6 @@ __pycache__/
 *.pyzwzwzw
 
 .env
+
+REPORT.md
+*.ptthe-file
