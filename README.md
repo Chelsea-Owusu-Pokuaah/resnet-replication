@@ -5,7 +5,7 @@ Reproduction of the CIFAR-10 experiments from:
 > He *et al.*, "Deep Residual Learning for Image Recognition," CVPR 2016 ([arXiv:1512.03385](https://arxiv.org/abs/1512.03385))
 
 This repository trains **PlainNet** (stacked convolutions, no shortcuts) and **ResNet** (identical topology with residual shortcuts) on CIFAR-10, using the paper's **6n + 2** depth family (depths 20, 32, …). See `REPORT.md` for the full replication writeup.
-
+https://github.com/Chelsea-Owusu-Pokuaah/resnet-replication.git
 ---
 
 ## Repository Layout
