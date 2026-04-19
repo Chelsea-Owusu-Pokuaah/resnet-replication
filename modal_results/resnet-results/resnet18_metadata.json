@@ -1,0 +1,35 @@
+{
+  "model_name": "resnet18",
+  "layers": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "total_layer_blocks": 8,
+  "total_parameters": 11186442,
+  "final_test_loss": 0.710324994468689,
+  "final_test_accuracy": 0.7541,
+  "best_test_accuracy": 0.7548,
+  "best_epoch": 19,
+  "train_config": {
+    "model_name": "resnet18",
+    "epochs": 20,
+    "batch_size": 128,
+    "learning_rate": 0.01,
+    "weight_decay": 0.0001,
+    "milestones": [
+      10,
+      15
+    ],
+    "scheduler_gamma": 0.1,
+    "seed": 42,
+    "layer_cfg": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "cifar10_data_root": "/__modal/volumes/vo-lYMQ0o062tDjUGVFJRaLJ2"
+  }
+}

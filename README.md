@@ -1,137 +1,272 @@
-# ResNet replication (CIFAR-10)
+# ResNet Replication — CIFAR-10
 
-This repository trains **PlainNet** (stacked convolutional blocks **without** residual shortcuts) and **ResNet** (same topology **with** shortcuts) on **CIFAR-10**, so you can compare depth scaling and optimization behavior. The main scientific reference is:
+Reproduction of the CIFAR-10 experiments from:
 
-> He *et al.*, “Deep Residual Learning for Image Recognition,” CVPR 2016 ([arXiv:1512.03385](https://arxiv.org/abs/1512.03385)).
+> He *et al.*, "Deep Residual Learning for Image Recognition," CVPR 2016 ([arXiv:1512.03385](https://arxiv.org/abs/1512.03385))
 
-Use this document to see **which experiments the code is built to run** and **what differs from the paper’s CIFAR experiments**, so you can spot gaps before drawing “we reproduced Table X” conclusions.
-
----
-
-## Backbone presets (`model/net.config`)
-
-Training and evaluation choose the network **stem and stage layout** from **`backbone_preset`**:
-
-| `backbone_preset` | Use case | Depths (`--layers`) | Implementation |
-| --- | --- | --- | --- |
-| **`cifar10`** (default) | CIFAR-10/100-style small images, matches the paper’s **thin** ResNet story | **6n + 2** (e.g. **20, 32, 44, 56, 110**) | `model/cifar_models.py` — 3×3 stem, **three** stages, BasicBlock only |
-| **`imagenet`** | ImageNet-style macro (for future ImageNet training or ablations on CIFAR with a large stem) | **18, 34, 50, 101, 152** | `model/PlainNet.py`, `model/Resnet.py` — 7×7 stem, max pool, **four** stages |
-
-- **Switching for ImageNet later:** set `"backbone_preset": "imagenet"` and keep per-depth stage counts under keys `imagenet_plainnet18`, `imagenet_resnet34`, … (legacy keys `plainnet18` / `resnet34` still work as fallbacks). Add an ImageNet **data loader** and input size **224×224** in a new script; the backbone modules are already isolated under the **`imagenet`** preset.
-
-- **`num_classes`:** read from `net.config` (default **10**). The CIFAR-10 training loop currently requires `num_classes=10` until CIFAR-100 loading is wired.
+This repository trains **PlainNet** (stacked convolutions, no shortcuts) and **ResNet** (identical topology with residual shortcuts) on CIFAR-10, using the paper's **6n + 2** depth family (depths 20, 32, …). See `REPORT.md` for the full replication writeup.
 
 ---
 
-## Experiments this repo is set up to run
+## Repository Layout
 
-### Core comparison (paper theme)
-
-| Idea | In code |
-| --- | --- |
-| Same depth, same training pipeline, **plain vs residual** | Plain blocks use `residual=False`; ResNet blocks use `residual=True` (`BasicBlock` / `Bottleneck` in `model/BasicBlock.py`). |
-| CIFAR depths (default preset) | **6n + 2** layers (e.g. 20 = n=3 per stage, 110 = n=18), selected via `--layers`. |
-| Both families at each depth | Run `train_plainnet.py` and `train_resnet.py` with the same `--layers` (and same hyperparameters) for a controlled comparison. |
-
-### Suggested experiment matrix (default **cifar10** preset)
-
-| Architecture | Depths to train | Purpose |
-| --- | --- | --- |
-| PlainNet | e.g. **20, 32, 44, 56, 110** | Plain nets degrading with depth; compare to ResNet at the same **6n+2** depth. |
-| ResNet | same | Residuals scaling more reliably. |
-
-**Note:** `plainnet_experiment.py` / `resnet_experiment.py` with **`--all`** runs **20 and 32** by default. For more depths, pass `--layers 44 56 110`, or use Modal **`modal_all_app.py`**, which defaults to **20, 32, 44, 56, 110** when `backbone_preset` is CIFAR-style.
-
-### Modal / automation endpoints (optional)
-
-After `modal deploy scripts/data/modal_plainnet_app.py` (and similarly `modal_resnet_app.py`, `modal_all_app.py`):
-
-| App | Role |
-| --- | --- |
-| `modal_plainnet_app.py` | Train / evaluate one PlainNet depth per request. |
-| `modal_resnet_app.py` | Train / evaluate one ResNet depth per request. |
-| `modal_all_app.py` | **Train-all** or **evaluate-all** over depths (defaults follow `net.config`); train-all can **skip** depths that already have `*_metadata.json` unless `force_retrain` is set. |
-
----
-
-## Training recipe (defaults from `model/net.config`)
-
-CLI flags **omit** `epochs` / `--batch-size` / `--learning-rate` to use **`net.config`** (single source of truth). With **`paper_cifar10_replication`**-style defaults (current `net.config`):
-
-| Item | Default (paper-style CIFAR-10) |
-| --- | --- |
-| Train data | **All 50,000** CIFAR-10 training images (no random train/val split). |
-| Per-epoch curves | **Test-set** loss / accuracy / top-1 error **each epoch** (matches common **Figure**-style plots in the paper; for strict “no test peeking” you would only evaluate test once—change `per_epoch_monitor` / `holdout_val_fraction` in `net.config`). |
-| Optimizer | SGD, **momentum 0.9**, **Nesterov** (`sgd_nesterov`), weight decay **1e-4**. |
-| Learning rate | Initial **0.1**; `MultiStepLR` multiply by **0.1** at epochs **81** and **122**. |
-| Epochs | **164**; batch size **128**. |
-| `checkpoint_best.pt` | Same weights as **last epoch** (`checkpoint_best_mode: last_epoch`)—**no** early stopping on test accuracy. |
-| Final report | **`final_test_*`** in metadata = one more full pass on the test set after training (should match the last epoch’s monitored test metrics up to numerical noise). |
-
-**Quick dev runs:** lower **`epochs`** (and matching **`scheduler_milestones`**) in `net.config`, or pass `--epochs 20` etc. on the CLI. You can set **`paper_cifar10_replication`** to `false` as a reminder that you are not in the long paper schedule; hyperparameters are still whatever you set explicitly in `net.config` / CLI (that flag is not auto-magic).
-
----
-
-## Outputs (artifacts per run)
-
-Under `results/plainnet/` or `results/resnet/` (or Modal `/results` on the volume), each `{plainnet|resnet}{N}` run typically produces:
-
-| File | Contents |
-| --- | --- |
-| `{name}_checkpoint_last.pt` | Full training state for resume. |
-| `{name}_checkpoint_best.pt` | Under paper defaults: **final epoch** (same as last). With a val split + `best_monitor`, best val epoch. |
-| `{name}_metadata.json` | `per_epoch_monitor`, `checkpoint_best_mode`, `best_monitor_*`, `final_test_*`, `train_config`, etc. |
-| `{name}_loss_curve.png` | Train vs **monitor** split loss (test under paper defaults). |
-| `{name}_error_curve.png` | **Monitor** split top-1 error (%). |
-| `{name}_lr_curve.png` | Learning rate per epoch. |
-
----
-
-## How to run (short)
-
-```bash
-# PlainNet, CIFAR-style depth 20 (default backbone_preset in net.config)
-python scripts/data/train_plainnet.py --layers 20 --local
-
-# ResNet, same depth
-python scripts/data/train_resnet.py --layers 20 --local
-
-# Helper: runs depths 20 and 32
-python scripts/data/plainnet_experiment.py --all --local
-
-# Evaluate (must match net.config backbone_preset and trained depth)
-python scripts/data/evaluate.py --architecture plainnet --layers 20
+```
+resnet-replication/
+├── model/
+│   ├── net.config           # Single source of truth for all hyperparameters
+│   ├── BasicBlock.py        # BasicBlock and Bottleneck (plain/residual flag)
+│   ├── cifar_models.py      # CifarPlainNet / CifarResNet  (backbone_preset: cifar10)
+│   ├── PlainNet.py          # ImageNet-style PlainNet      (backbone_preset: imagenet)
+│   └── Resnet.py            # ImageNet-style ResNet        (backbone_preset: imagenet)
+├── scripts/data/
+│   ├── train_plainnet.py    # Train one PlainNet depth
+│   ├── train_resnet.py      # Train one ResNet depth
+│   ├── plainnet_experiment.py  # Train depths 20 & 32 in sequence
+│   ├── resnet_experiment.py
+│   ├── evaluate.py          # Evaluate a checkpoint on CIFAR-10 test set
+│   ├── plot_curves.py       # (stub) matplotlib entry point
+│   ├── cifar_trainer.py     # Core training loop
+│   ├── training_utils.py    # Augmentation, normalization, plotting helpers
+│   ├── modal_plainnet_app.py   # Modal app — one depth per request
+│   ├── modal_resnet_app.py
+│   └── modal_all_app.py     # Modal app — all depths in one job
+├── modal_results/           # Pre-computed metadata + curves from our runs
+│   ├── plainnet-results/
+│   └── resnet-results/
+├── REPORT.md                # Replication report (ICS 555)
+├── EXPERIMENTS.md           # Supplementary experiment notes
+└── requirements.txt
 ```
 
-Modal: deploy `scripts/data/modal_plainnet_app.py` / `modal_resnet_app.py` and `POST` to their HTTPS train/eval URLs if you use those apps. For **all depths in one job** (no extra web endpoints), use `modal deploy scripts/data/modal_all_app.py` then `modal run scripts/data/modal_all_app.py::main` (see that file’s docstring).
+---
+
+## 1  Setup
+
+### 1.1  Install dependencies
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Install PyTorch with your hardware target from [pytorch.org](https://pytorch.org) (CUDA recommended; CPU works but is slow for 164 epochs).
+
+### 1.2  CIFAR-10 data
+
+CIFAR-10 downloads automatically on first training run. To download in advance:
+
+```bash
+python scripts/data/download_cifar10.py          # saves to ./data/ by default
+# or set a custom root:
+export CIFAR10_DATA_ROOT=/path/to/cifar10
+```
+
+### 1.3  (Optional) Modal setup
+
+[Modal](https://modal.com) is used to run training on cloud GPUs (A10G). If you want to reproduce the remote runs:
+
+```bash
+pip install modal
+modal setup          # authenticate with your Modal account
+```
 
 ---
 
-## Paper (He et al.) vs this repo — what matches, what’s missing
+## 2  Training
 
-The ResNet paper reports **ImageNet** and **CIFAR-10/100** results. For **CIFAR**, the paper uses **thin** networks with a **3×3** first layer and **three** stages; total depth is **6n + 2** (e.g. **20 … 110**). **This repo’s default** (`backbone_preset: "cifar10"`) follows that **CIFAR macro**, implemented in `model/cifar_models.py`.
+All hyperparameters are read from `model/net.config`. Do not pass `--epochs`, `--learning-rate`, or `--batch-size` unless you want to override the paper defaults (164 epochs, LR 0.1, batch 128, MultiStepLR at epochs 81 & 122).
 
-| Topic | Paper (CIFAR-focused) | This repo (default) |
-| --- | --- | --- |
-| CIFAR macro | 3×3 stem, three stages, **6n+2** depths | **`CifarResNet` / `CifarPlainNet`**, same depth formula |
-| ImageNet macro | 7×7 stem, four stages, ResNet-18/34/50/… | Available via **`backbone_preset: "imagenet"`** (`model/Resnet.py`, `PlainNet.py`) |
-| Training length | CIFAR often **~164 epochs** | **`model/net.config`** sets **164** by default (see `epochs`); override via CLI or config |
-| Weight decay / LR | Tuned in paper | Defaults in `net.config` — not claimed to match every table |
-| Data protocol | Train only on train; report test without tuning on test | With **`holdout_val_fraction: 0`** (current default): **full 50k train**, **test** monitored each epoch per `per_epoch_monitor`; optional val split if you raise `holdout_val_fraction` |
-| CIFAR-100, ImageNet datasets | In paper | **ImageNet training** not wired; use **imagenet** preset + new loader when you add it |
+### 2.1  Local training (single depth)
 
-### Practical “missing” checklist if your goal is “like the paper’s CIFAR figures”
+```bash
+# PlainNet depth 20
+python scripts/data/train_plainnet.py --layers 20 --local
 
-1. **Long schedule** (e.g. 164 epochs) and LR schedule matched to that length.  
-2. **Full training-set protocol** (no 80/20 sub-split) if you want to match some published protocols exactly.  
-3. **CIFAR-100** and/or **ImageNet** data pipelines if you need those rows.  
-4. **Multiple seeds** for mean ± std.
+# ResNet depth 20
+python scripts/data/train_resnet.py --layers 20 --local
+
+# PlainNet depth 32
+python scripts/data/train_plainnet.py --layers 32 --local
+
+# ResNet depth 32
+python scripts/data/train_resnet.py --layers 32 --local
+```
+
+Checkpoints and curves are written to `results/plainnet/` or `results/resnet/`.
+
+### 2.2  Local training (depths 20 and 32 in sequence)
+
+```bash
+python scripts/data/plainnet_experiment.py --all --local
+python scripts/data/resnet_experiment.py   --all --local
+```
+
+### 2.3  Remote training on Modal (recommended for full 164-epoch runs)
+
+```bash
+# Deploy the all-in-one app
+modal deploy scripts/data/modal_all_app.py
+
+# Train all CIFAR depths (20, 32, 44, 56, 110) — skips depths already trained
+modal run scripts/data/modal_all_app.py::main
+
+# Force retrain even if checkpoints exist
+modal run scripts/data/modal_all_app.py::main --force-retrain
+```
+
+Results land in the Modal volume and are exported to `modal_results/`.
+
+### 2.4  Resume an interrupted run
+
+```bash
+python scripts/data/train_plainnet.py --layers 32 --local \
+  --resume results/plainnet/plainnet32_checkpoint_last.pt
+```
 
 ---
 
-## See also
+## 3  Evaluation
 
-- `EXPERIMENTS.md` — supplementary notes.  
-- `model/net.config` — `backbone_preset`, `num_classes`, scheduler, and ImageNet stage keys.
+Evaluate any trained checkpoint on the CIFAR-10 test set. The architecture and `backbone_preset` must match what was used during training (controlled by `model/net.config`).
 
-If you change presets or datasets, update this README so it stays the single place you compare against the paper.
+```bash
+# Evaluate the best checkpoint (last epoch under paper defaults)
+python scripts/data/evaluate.py --architecture plainnet --layers 20
+python scripts/data/evaluate.py --architecture resnet   --layers 20
+python scripts/data/evaluate.py --architecture plainnet --layers 32
+python scripts/data/evaluate.py --architecture resnet   --layers 32
+
+# Evaluate a specific checkpoint file
+python scripts/data/evaluate.py --architecture resnet --layers 20 \
+  --checkpoint results/resnet/resnet20_checkpoint_best.pt
+
+# Write results to JSON
+python scripts/data/evaluate.py --architecture resnet --layers 32 \
+  --json-out eval_out/resnet32_eval.json
+```
+
+Output printed to stdout:
+
+```
+[Eval] resnet20 test accuracy: 91.57% | test top-1 error: 8.43% | test loss: 0.3442
+```
+
+---
+
+## 4  Generating Report Tables and Figures
+
+The report (`REPORT.md`) contains one table and references training curves. This section explains exactly how to reproduce each.
+
+### 4.1  Table 1 — CIFAR-10 test error (paper vs. ours)
+
+The "Ours" column values come directly from the `final_top1_error_pct` field in each model's `*_metadata.json`. To print all four values at once:
+
+```bash
+python - <<'EOF'
+import json, pathlib
+
+models = [
+    ("plainnet", 20, "modal_results/plainnet-results/plainnet20_metadata.json"),
+    ("plainnet", 32, "modal_results/plainnet-results/plainnet32_metadata.json"),
+    ("resnet",   20, "modal_results/resnet-results/resnet20_metadata.json"),
+    ("resnet",   32, "modal_results/resnet-results/resnet32_metadata.json"),
+]
+
+print(f"{'Architecture':<12} {'Depth':>5} {'Params':>8} {'Error (%)':>10}")
+print("-" * 42)
+for arch, depth, path in models:
+    m = json.loads(pathlib.Path(path).read_text())
+    print(f"{arch:<12} {depth:>5} {m['total_parameters']:>8,}  {m['final_top1_error_pct']:>9.2f}")
+EOF
+```
+
+Expected output (matches Table 1 in `REPORT.md`):
+
+```
+Architecture  Depth   Params  Error (%)
+------------------------------------------
+plainnet         20  273,242       9.70
+plainnet         32  468,122       9.89
+resnet           20  273,242       8.43
+resnet           32  468,122       7.68
+```
+
+### 4.2  Training curves (loss, error, learning rate)
+
+Curves are written automatically at the end of each training run alongside the checkpoints. The pre-computed curves from our runs are in `modal_results/`:
+
+```
+modal_results/plainnet-results/plainnet20_loss_curve.png
+modal_results/plainnet-results/plainnet20_error_curve.png
+modal_results/plainnet-results/plainnet20_lr_curve.png
+modal_results/plainnet-results/plainnet32_loss_curve.png
+modal_results/plainnet-results/plainnet32_error_curve.png
+...
+modal_results/resnet-results/resnet20_loss_curve.png
+modal_results/resnet-results/resnet20_error_curve.png
+...
+```
+
+If you retrain locally, equivalent PNGs are written to `results/plainnet/` and `results/resnet/` with the same naming scheme.
+
+To regenerate all four sets of curves from scratch after training locally:
+
+```bash
+# Each train invocation writes its own curves; run all four models:
+python scripts/data/plainnet_experiment.py --all --local
+python scripts/data/resnet_experiment.py   --all --local
+# Curves appear in results/plainnet/ and results/resnet/
+```
+
+---
+
+## 5  Training Recipe (paper defaults)
+
+| Setting | Value |
+|:--------|:------|
+| Dataset | CIFAR-10, all 50,000 train images |
+| Augmentation | RandomCrop(32, pad=4), RandomHorizontalFlip |
+| Normalization | mean (0.4914, 0.4822, 0.4465), std (0.2023, 0.1994, 0.2010) |
+| Optimizer | SGD, momentum 0.9, Nesterov |
+| Weight decay | 1 × 10⁻⁴ |
+| Initial LR | 0.1 |
+| LR schedule | ÷10 at epochs 81 and 122 |
+| Epochs | 164 |
+| Batch size | 128 |
+| Initialization | Kaiming normal (conv), 1/0 (BN) |
+| Checkpoint saved | Last epoch (no early stopping) |
+
+All values live in `model/net.config` and are the single source of truth for both training and evaluation.
+
+---
+
+## 6  Paper vs. This Repo
+
+| Topic | He et al. (CIFAR) | This repo |
+|:------|:-----------------:|:---------:|
+| Architecture | 3×3 stem, 3 stages, 6n+2 depths | `CifarResNet` / `CifarPlainNet` — identical |
+| Training schedule | ~164 epochs, same LR milestones | Matches (`model/net.config`) |
+| Optimizer | SGD + momentum + WD | Matches; **Nesterov added** (unspecified in paper) |
+| Data split | Full 50k train, test reported once | Full 50k train; test monitored each epoch for curves |
+| Shortcut type | Option A or B (ambiguous) | 1×1 projection (Option B) |
+| Seeds | Multiple (mean ± std) | Single seed (42) |
+| CIFAR-100 / ImageNet | In paper | Not implemented |
+
+---
+
+## 7  Key Results (Report Table 1)
+
+| Architecture | Depth | Paper error (%) | Ours error (%) |
+|:-------------|:-----:|:---------------:|:--------------:|
+| PlainNet | 20 | ≈ 8.82 (Fig. 6) | 9.70 |
+| PlainNet | 32 | N/R | 9.89 |
+| ResNet | 20 | 8.75 | **8.43** |
+| ResNet | 32 | 7.51 | **7.68** |
+
+PlainNet-32 is worse than PlainNet-20 (degradation confirmed). ResNet-32 is better than ResNet-20 (residual scaling confirmed).
+
+---
+
+## References
+
+K. He, X. Zhang, S. Ren, and J. Sun, "Deep Residual Learning for Image Recognition," *CVPR*, 2016. [arXiv:1512.03385](https://arxiv.org/abs/1512.03385)
